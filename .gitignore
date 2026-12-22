@@ -17,3 +17,8 @@ outputs/
 .idea/
 .streamlit/secrets.toml
 Thumbs.db
+
+# Исходники отчёта
+report/*
+!report/*.docx
+!report/*.pdf

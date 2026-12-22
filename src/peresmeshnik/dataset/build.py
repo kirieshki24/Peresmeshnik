@@ -9,6 +9,7 @@ import pandas as pd
 from peresmeshnik.audio import Audio, mix_at_snr, normalize_loudness, rms, save_wav
 from peresmeshnik.config import DATA_DIR, Config, get_config
 from peresmeshnik.dataset.sources import Speaker, download_all, read_common_voice, read_librispeech, read_noises
+from peresmeshnik.evaluation.similarity import SpeakerEncoder, cosine
 from peresmeshnik.preprocessing.vad import collapse_pauses, detect_speech
 
 RAW_DIR = DATA_DIR / "raw"
@@ -19,6 +20,8 @@ FRAME_S = 0.02
 SEED = 42
 # Больше 70 дБ у бытового микрофона не бывает: паузы вырезаны шумоподавлением браузера
 MAX_PLAUSIBLE_SNR_DB = 70.0
+# В Common Voice один человек может записываться под разными идентификаторами
+MAX_CROSS_SPEAKER_SIMILARITY = 0.5
 
 
 @dataclass(frozen=True)
@@ -82,16 +85,22 @@ def prepare_speaker(speaker: Speaker, config: Config) -> SpeakerMaterial | None:
     return SpeakerMaterial(speaker, float(np.nanmedian(snrs)), audio, anchor[0], names, anchor[1])
 
 
-def select_speakers(speakers: list[Speaker], config: Config) -> list[SpeakerMaterial]:
+def select_speakers(speakers: list[Speaker], config: Config, encoder: SpeakerEncoder) -> list[SpeakerMaterial]:
     prepared = (prepare_speaker(speaker, config) for speaker in speakers)
     materials = [m for m in prepared if m and m.snr_db <= MAX_PLAUSIBLE_SNR_DB]
     per_gender = config.experiment.speakers_per_language // 2
     selected = []
     for gender in ("f", "m"):
-        group = sorted((m for m in materials if m.speaker.gender == gender), key=lambda m: -m.snr_db)
-        if len(group) < per_gender:
-            raise RuntimeError(f"Недостаточно дикторов: {gender}, найдено {len(group)}")
-        selected.extend(group[:per_gender])
+        embeddings: list[np.ndarray] = []
+        for material in sorted(materials, key=lambda m: -m.snr_db):
+            if material.speaker.gender != gender or len(embeddings) == per_gender:
+                continue
+            embedding = encoder.embed(material.reference)
+            if all(cosine(embedding, other) <= MAX_CROSS_SPEAKER_SIMILARITY for other in embeddings):
+                embeddings.append(embedding)
+                selected.append(material)
+        if len(embeddings) < per_gender:
+            raise RuntimeError(f"Недостаточно дикторов: {gender}, найдено {len(embeddings)}")
     return selected
 
 
@@ -124,12 +133,13 @@ def write_references(
 
 def build(config: Config) -> None:
     download_all(RAW_DIR)
+    encoder = SpeakerEncoder(config.evaluation.speaker_model)
     noises = read_noises(RAW_DIR)
     noise_names = list(noises)
     rng = np.random.default_rng(SEED)
     references, cards = [], []
     for language, reader in (("ru", read_common_voice), ("en", read_librispeech)):
-        selected = select_speakers(reader(RAW_DIR), config)
+        selected = select_speakers(reader(RAW_DIR), config, encoder)
         for index, material in enumerate(selected):
             speaker = material.speaker
             speaker_id = f"{language}_{speaker.gender}{index % (len(selected) // 2) + 1:02d}"

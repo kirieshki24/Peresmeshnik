@@ -1,0 +1,5 @@
+pair,language,count,mean,min,max
+different_speakers,en,30.0,0.1057,-0.0696,0.2338
+different_speakers,ru,30.0,0.282,0.0009,0.6075
+same_speaker,en,12.0,0.8725,0.8113,0.926
+same_speaker,ru,12.0,0.8324,0.6624,0.9055

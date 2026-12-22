@@ -313,7 +313,7 @@ def main() -> None:
     config = get_config()
     frame = load_results()
     prepared = JsonlStore(RUN_DIR / "prepared.jsonl").frame()
-    metrics = ["similarity", "similarity_anchor", "wer", "cer", "rtf"]
+    metrics = ["similarity", "similarity_anchor", "wer", "cer"]
 
     summary = summarize(frame, ["engine", "denoise", "duration_s", "snr"], metrics)
     summary.round(4).to_csv(TABLES_DIR / "summary.csv", index=False)

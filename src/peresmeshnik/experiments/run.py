@@ -6,7 +6,7 @@ from itertools import product
 
 import torch
 
-from peresmeshnik.audio import load_audio, save_wav, si_sdr
+from peresmeshnik.audio import Audio, load_audio, save_wav, si_sdr
 from peresmeshnik.config import get_config
 from peresmeshnik.dataset.build import DATASET_DIR
 from peresmeshnik.evaluation.acoustics import f0_contour, f0_shift_semitones
@@ -24,6 +24,7 @@ from peresmeshnik.experiments.common import (
 from peresmeshnik.preprocessing.denoise import DemucsDenoiser
 from peresmeshnik.preprocessing.pipeline import ReferencePreprocessor
 from peresmeshnik.tts.base import VoiceReference
+from peresmeshnik.tts.qwen3 import Qwen3Engine
 from peresmeshnik.tts.registry import create_engine
 
 PREPARED = RUN_DIR / "prepared.jsonl"
@@ -34,6 +35,7 @@ SPEED_TEXT = {
     "of a given speaker without studio recording or additional training.",
 }
 SPEED_REPEATS = 5
+BATCH_SIZE = 16
 
 
 def prepare() -> None:
@@ -83,26 +85,30 @@ def synthesize(engine_name: str) -> None:
     phrases = phrase_by_speaker(prepared[["speaker", "language"]].drop_duplicates())
     store = JsonlStore(RUN_DIR / f"synthesis_{engine_name}.jsonl")
     engine = create_engine(engine_name, config.tts)
+    batch_size = BATCH_SIZE if isinstance(engine, Qwen3Engine) else 1
     started = time.time()
-    for index, row in enumerate(prepared.itertuples(), start=1):
-        if row.key in store.keys:
-            continue
-        reference = VoiceReference(load_audio(RUN_DIR / row.path), row.reference_text)
-        result = engine.synthesize(phrases[row.speaker], row.language, reference, config.tts.seed)
-        path = save_wav(RUN_DIR / engine_name / f"{row.key}.wav", result.audio)
-        store.append(
-            {
-                "key": row.key,
-                "engine": engine_name,
-                "text": phrases[row.speaker],
-                "output": path.relative_to(RUN_DIR).as_posix(),
-                "output_duration_s": result.audio.duration_s,
-                "generation_time_s": result.generation_time_s,
-                "rtf": result.rtf,
-            }
-        )
-        if index % 32 == 0:
-            print(f"{engine_name}: {index}/{len(prepared)}, {time.time() - started:.0f} с", flush=True)
+    for speaker, group in prepared[~prepared.key.isin(store.keys)].groupby("speaker"):
+        for start in range(0, len(group), batch_size):
+            batch = list(group.iloc[start : start + batch_size].itertuples())
+            text, language = phrases[speaker], batch[0].language
+            references = [VoiceReference(load_audio(RUN_DIR / row.path), row.reference_text or None) for row in batch]
+            if batch_size == 1:
+                outputs = [engine.synthesize(text, language, references[0], config.tts.seed).audio]
+            else:
+                torch.manual_seed(config.tts.seed)
+                outputs = [Audio(*item) for item in engine.generate_batch([text] * len(batch), language, references)]
+            for row, audio in zip(batch, outputs, strict=True):
+                path = save_wav(RUN_DIR / engine_name / f"{row.key}.wav", audio)
+                store.append(
+                    {
+                        "key": row.key,
+                        "engine": engine_name,
+                        "text": text,
+                        "output": path.relative_to(RUN_DIR).as_posix(),
+                        "output_duration_s": audio.duration_s,
+                    }
+                )
+        print(f"{engine_name}: {len(store.keys)}/{len(prepared)}, {time.time() - started:.0f} с", flush=True)
 
 
 def score(engine_name: str) -> None:

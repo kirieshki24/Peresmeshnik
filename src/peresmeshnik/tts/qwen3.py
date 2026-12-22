@@ -33,12 +33,18 @@ class Qwen3Engine(TtsEngine):
         )
 
     def _generate(self, text: str, language: str, reference: VoiceReference) -> tuple[np.ndarray, int]:
+        return self.generate_batch([text], language, [reference])[0]
+
+    def generate_batch(
+        self, texts: list[str], language: str, references: list[VoiceReference]
+    ) -> list[tuple[np.ndarray, int]]:
+        self.load()
         wavs, sample_rate = self._model.generate_voice_clone(
-            text=text,
-            language=LANGUAGE_NAMES[language],
-            ref_audio=(reference.audio.samples, reference.audio.sample_rate),
-            ref_text=reference.text,
-            x_vector_only_mode=not reference.text,
+            text=texts,
+            language=[LANGUAGE_NAMES[language]] * len(texts),
+            ref_audio=[(reference.audio.samples, reference.audio.sample_rate) for reference in references],
+            ref_text=[reference.text for reference in references],
+            x_vector_only_mode=[not reference.text for reference in references],
             max_new_tokens=self._options["max_new_tokens"],
         )
-        return wavs[0], sample_rate
+        return [(wav, sample_rate) for wav in wavs]
