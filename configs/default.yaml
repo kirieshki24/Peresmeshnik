@@ -1,0 +1,43 @@
+audio:
+  sample_rate: 24000
+  target_lufs: -23.0
+  peak_limit: 0.97
+  min_speech_s: 3.0
+  max_reference_s: 15.0
+
+vad:
+  threshold: 0.5
+  min_silence_ms: 150
+  speech_pad_ms: 60
+  max_pause_ms: 200
+
+denoise:
+  model: htdemucs
+  stem: vocals
+  shifts: 0
+
+tts:
+  default_engine: qwen3
+  max_text_chars: 500
+  seed: 42
+  xtts:
+    repo: coqui/XTTS-v2
+    revision: main
+  qwen3:
+    repo: Qwen/Qwen3-TTS-12Hz-1.7B-Base
+    dtype: bfloat16
+    max_new_tokens: 720
+
+evaluation:
+  speaker_model: speechbrain/spkrec-ecapa-voxceleb
+  asr_model: large-v3
+  asr_compute_type: float16
+  similarity_threshold: 0.75
+  wer_threshold: 0.10
+
+experiment:
+  durations_s: [3, 5, 10, 15]
+  snrs_db: [null, 20, 10, 0]
+  denoise: [false, true]
+  engines: [xtts, qwen3]
+  speakers_per_language: 12

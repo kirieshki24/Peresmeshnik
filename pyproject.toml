@@ -1,0 +1,61 @@
+[build-system]
+requires = ["setuptools>=69"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "peresmeshnik"
+version = "1.0.0"
+description = "Zero-shot синтез речи с переносом тембра в условиях акустических помех"
+readme = "README.md"
+requires-python = ">=3.11,<3.13"
+dependencies = [
+    "torch==2.8.0",
+    "torchaudio==2.8.0",
+    "coqui-tts==0.27.5",
+    "qwen-tts==0.1.1",
+    "demucs>=4.0.1",
+    "silero-vad>=6.0",
+    "speechbrain>=1.0.3",
+    "faster-whisper>=1.2.0",
+    "jiwer>=4.0",
+    "num2words>=0.5.14",
+    "librosa>=0.11",
+    "soundfile>=0.13",
+    "pyloudnorm>=0.1.1",
+    "mutagen>=1.47",
+    "pandas>=2.2",
+    "pyarrow>=17",
+    "scipy>=1.13",
+    "matplotlib>=3.9",
+    "pyyaml>=6.0",
+    "streamlit>=1.40",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=8", "ruff>=0.6"]
+
+[project.scripts]
+peresmeshnik = "peresmeshnik.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+markers = ["models: требуются веса моделей и GPU"]
+
+[tool.ruff]
+line-length = 110
+target-version = "py311"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B"]
+
+[[tool.uv.index]]
+name = "pytorch-cu128"
+url = "https://download.pytorch.org/whl/cu128"
+explicit = true
+
+[tool.uv.sources]
+torch = { index = "pytorch-cu128" }
+torchaudio = { index = "pytorch-cu128" }

@@ -1,0 +1,19 @@
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+.pytest_cache/
+.ruff_cache/
+
+# Веса моделей и корпуса скачиваются скриптами
+weights/*
+!weights/.gitkeep
+data/*
+!data/.gitkeep
+outputs/
+
+.env
+.vscode/
+.idea/
+.streamlit/secrets.toml
+Thumbs.db
