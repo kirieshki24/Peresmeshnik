@@ -26,6 +26,7 @@ dependencies = [
     "pandas>=2.2",
     "pyarrow>=17",
     "scipy>=1.13",
+    "six>=1.16",
     "matplotlib>=3.9",
     "pyyaml>=6.0",
     "streamlit>=1.40",
@@ -45,7 +46,7 @@ testpaths = ["tests"]
 markers = ["models: требуются веса моделей и GPU"]
 
 [tool.ruff]
-line-length = 110
+line-length = 120
 target-version = "py311"
 
 [tool.ruff.lint]
