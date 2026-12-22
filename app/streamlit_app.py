@@ -32,20 +32,20 @@ def get_cloner() -> VoiceCloner:
     return VoiceCloner()
 
 
-def reference_input() -> bytes | None:
-    examples = sorted(EXAMPLES_DIR.glob("*.wav"))
+def reference_input() -> tuple[bytes | None, str]:
+    examples = sorted(EXAMPLES_DIR.glob("*.wav"), reverse=True)
     sources = ["Микрофон", "Файл"] + (["Пример"] if examples else [])
-    source = st.segmented_control("Образец голоса", sources, default="Микрофон")
-    if source == "Микрофон":
-        recording = st.audio_input("Запишите 5–15 секунд речи", sample_rate=48000)
-        return recording.getvalue() if recording else None
-    if source == "Файл":
-        uploaded = st.file_uploader("WAV, MP3 или OGG, 3–15 секунд", type=["wav", "mp3", "ogg", "flac"])
-        return uploaded.getvalue() if uploaded else None
+    source = st.segmented_control("Образец голоса", sources, default="Микрофон", required=True)
     if source == "Пример":
         path = st.selectbox("Запись", examples, format_func=lambda p: p.stem)
-        return path.read_bytes()
-    return None
+        st.audio(str(path))
+        return path.read_bytes(), "ru" if path.stem.startswith("Русский") else "en"
+    if source == "Файл":
+        upload = st.file_uploader("WAV, MP3 или OGG, 3–15 секунд", type=["wav", "mp3", "ogg", "flac"])
+    else:
+        upload = st.audio_input("Запишите 5–15 секунд речи", sample_rate=48000)
+    language = st.selectbox("Язык образца", LANGUAGES, format_func=LANGUAGES.get)
+    return (upload.getvalue() if upload else None), language
 
 
 def show_result(result: CloningResult, source: Audio) -> None:
@@ -93,8 +93,7 @@ def show_result(result: CloningResult, source: Audio) -> None:
 def synthesis_tab() -> None:
     left, right = st.columns([2, 3], gap="large")
     with left:
-        payload = reference_input()
-        reference_language = st.selectbox("Язык образца", LANGUAGES, format_func=LANGUAGES.get)
+        payload, reference_language = reference_input()
         denoise = st.toggle("Очистка от шума (Demucs)", value=True)
         language = st.selectbox("Язык синтеза", LANGUAGES, format_func=LANGUAGES.get)
         text = st.text_area(

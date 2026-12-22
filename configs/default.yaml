@@ -27,6 +27,7 @@ tts:
     repo: Qwen/Qwen3-TTS-12Hz-1.7B-Base
     dtype: bfloat16
     max_new_tokens: 720
+    fast_predictor: true
 
 evaluation:
   speaker_model: speechbrain/spkrec-ecapa-voxceleb

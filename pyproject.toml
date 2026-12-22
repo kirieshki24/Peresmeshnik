@@ -43,6 +43,7 @@ where = ["src"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+addopts = "-m 'not models'"
 markers = ["models: требуются веса моделей и GPU"]
 
 [tool.ruff]

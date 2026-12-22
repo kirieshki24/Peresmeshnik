@@ -7,6 +7,7 @@ import torch
 
 from peresmeshnik.errors import EngineUnavailableError
 from peresmeshnik.tts.base import TtsEngine, VoiceReference
+from peresmeshnik.tts.fast_predictor import accelerate_code_predictor
 
 LANGUAGE_NAMES = {"ru": "Russian", "en": "English"}
 BASE_TOKENS = 60
@@ -33,6 +34,8 @@ class Qwen3Engine(TtsEngine):
         self._model = Qwen3TTSModel.from_pretrained(
             self._options["repo"], device_map=self.device, dtype=dtype, attn_implementation="sdpa"
         )
+        if self._options["fast_predictor"]:
+            accelerate_code_predictor(self._model.model.talker.code_predictor)
 
     def _generate(self, text: str, language: str, reference: VoiceReference) -> tuple[np.ndarray, int]:
         return self.generate_batch([text], language, [reference])[0]
