@@ -12,8 +12,10 @@ from peresmeshnik.audio import Audio, load_audio, mix_at_snr
 from peresmeshnik.config import DATA_DIR, get_config
 from peresmeshnik.dataset.build import DATASET_DIR
 from peresmeshnik.dataset.sources import read_noises
+from peresmeshnik.evaluation.acoustics import speech_to_background_db
 from peresmeshnik.evaluation.intelligibility import Transcriber, word_error_rate
 from peresmeshnik.evaluation.similarity import SpeakerEncoder, cosine
+from peresmeshnik.experiments.analyze import denoise_effect
 from peresmeshnik.experiments.common import (
     RUN_DIR,
     TABLES_DIR,
@@ -162,11 +164,21 @@ def evaluate_watermark() -> pd.DataFrame:
     )
 
 
+def evaluate_background() -> pd.DataFrame:
+    prepared = JsonlStore(RUN_DIR / "prepared.jsonl").frame()
+    stores = [JsonlStore(RUN_DIR / f"synthesis_{engine}.jsonl").frame() for engine in ("xtts", "qwen3")]
+    synthesis = pd.concat([store for store in stores if not store.empty], ignore_index=True)
+    synthesis["background_db"] = [speech_to_background_db(load_audio(RUN_DIR / path)) for path in synthesis.output]
+    frame = synthesis.merge(prepared[["key", "speaker", "snr", "denoise"]], on="key")
+    return denoise_effect(frame, "background_db")
+
+
 STUDIES = {
     "vad": evaluate_vad,
     "bounds": similarity_bounds,
     "prompt_modes": compare_prompt_modes,
     "watermark": evaluate_watermark,
+    "background": evaluate_background,
 }
 
 

@@ -13,6 +13,7 @@ HOP_LENGTH = 256
 N_MELS = 80
 F0_MIN_HZ = 60.0
 F0_MAX_HZ = 500.0
+LEVEL_FRAME_S = 0.02
 
 
 @dataclass(frozen=True)
@@ -54,3 +55,11 @@ def f0_contour(audio: Audio) -> F0Contour:
 
 def f0_shift_semitones(reference: F0Contour, synthesized: F0Contour) -> float:
     return float(12 * np.log2(synthesized.median_hz / reference.median_hz))
+
+
+def speech_to_background_db(audio: Audio) -> float:
+    size = round(LEVEL_FRAME_S * audio.sample_rate)
+    frames = audio.samples[: len(audio.samples) // size * size].reshape(-1, size)
+    levels = 10 * np.log10(np.mean(frames.astype(np.float64) ** 2, axis=1) + 1e-10)
+    background, speech = np.percentile(levels, [5, 95])
+    return float(speech - background)

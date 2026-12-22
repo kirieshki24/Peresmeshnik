@@ -32,6 +32,16 @@ def get_cloner() -> VoiceCloner:
     return VoiceCloner()
 
 
+EXPERIMENT_FIGURES = {
+    "duration": "Длительность образца",
+    "noise_similarity": "Сходство диктора при шуме",
+    "noise_wer": "Разборчивость при шуме",
+    "denoise_effect": "Прирост сходства от Demucs",
+    "heatmaps": "Сходство во всех условиях",
+    "enhancement": "Качество очистки образца",
+}
+
+
 def reference_input() -> tuple[bytes | None, str]:
     examples = sorted(EXAMPLES_DIR.glob("*.wav"), reverse=True)
     sources = ["Микрофон", "Файл"] + (["Пример"] if examples else [])
@@ -62,9 +72,15 @@ def show_result(result: CloningResult, source: Audio) -> None:
     columns[1].metric(
         "WER", f"{quality.wer:.0%}", f"{(quality.wer - wer_target) * 100:+.0f} п.п. к цели", delta_color="inverse"
     )
-    columns[2].metric("RTF", f"{quality.rtf:.2f}", f"{quality.generation_time_s:.1f} с", delta_color="off")
+    columns[2].metric(
+        "RTF", f"{quality.rtf:.2f}", f"{quality.generation_time_s:.1f} с", delta_color="off", delta_arrow="off"
+    )
     columns[3].metric(
-        "Сдвиг F0", f"{quality.f0_shift_semitones:+.1f} пт", f"{quality.f0_synthesized_hz:.0f} Гц", delta_color="off"
+        "Сдвиг F0",
+        f"{quality.f0_shift_semitones:+.1f} пт",
+        f"{quality.f0_synthesized_hz:.0f} Гц",
+        delta_color="off",
+        delta_arrow="off",
     )
 
     figure = spectrogram_figure(
@@ -136,13 +152,32 @@ def run_synthesis(
 
 
 def experiments_tab() -> None:
-    summary = REPORTS_DIR / "tables" / "summary.csv"
-    if not summary.exists():
+    path = REPORTS_DIR / "tables" / "by_snr.csv"
+    if not path.exists():
         st.info("Результаты появятся после запуска серии экспериментов.")
         return
-    st.dataframe(pd.read_csv(summary), hide_index=True, width="stretch")
-    for figure in sorted((REPORTS_DIR / "figures").glob("*.png")):
-        st.image(str(figure))
+    table = pd.read_csv(path)
+    table["engine"] = table["engine"].map(ENGINE_TITLES)
+    table["denoise"] = table["denoise"].map({True: "с Demucs", False: "без очистки"})
+    table["snr"] = table["snr"].replace({"clean": "чистый"})
+    table["wer"] *= 100
+    st.dataframe(
+        table[["engine", "denoise", "snr", "n", "similarity", "wer"]],
+        hide_index=True,
+        column_config={
+            "engine": "Модель",
+            "denoise": "Предобработка",
+            "snr": "SNR образца, дБ",
+            "n": "Записей",
+            "similarity": st.column_config.NumberColumn("Сходство", format="%.3f"),
+            "wer": st.column_config.NumberColumn("WER, %", format="%.1f"),
+        },
+    )
+    for name, title in EXPERIMENT_FIGURES.items():
+        figure = REPORTS_DIR / "figures" / f"{name}.png"
+        if figure.exists():
+            st.subheader(title)
+            st.image(str(figure), width=900)
 
 
 def watermark_tab() -> None:

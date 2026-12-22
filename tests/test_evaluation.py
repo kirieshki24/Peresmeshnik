@@ -3,7 +3,7 @@ import pytest
 from conftest import harmonic_tone
 
 from peresmeshnik.audio import Audio
-from peresmeshnik.evaluation.acoustics import f0_contour, f0_shift_semitones
+from peresmeshnik.evaluation.acoustics import f0_contour, f0_shift_semitones, speech_to_background_db
 from peresmeshnik.evaluation.intelligibility import normalize_text, word_error_rate
 from peresmeshnik.evaluation.similarity import cosine
 
@@ -42,3 +42,10 @@ def test_f0_shift_of_octave():
 def test_cosine():
     assert cosine(np.array([1.0, 0]), np.array([2.0, 0])) == pytest.approx(1)
     assert cosine(np.array([1.0, 0]), np.array([0, 3.0])) == pytest.approx(0)
+
+
+def test_speech_to_background_level():
+    rate = 24000
+    noise = np.random.default_rng(0).normal(0, 1, rate).astype(np.float32)
+    audio = Audio(np.concatenate([noise * 0.1, noise * 0.001]), rate)
+    assert speech_to_background_db(audio) == pytest.approx(40, abs=1.5)
