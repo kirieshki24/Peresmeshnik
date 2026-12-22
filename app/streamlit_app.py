@@ -164,6 +164,7 @@ def experiments_tab() -> None:
     st.dataframe(
         table[["engine", "denoise", "snr", "n", "similarity", "wer"]],
         hide_index=True,
+        height="content",
         column_config={
             "engine": "Модель",
             "denoise": "Предобработка",

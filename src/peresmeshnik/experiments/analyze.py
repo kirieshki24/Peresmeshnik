@@ -1,11 +1,12 @@
 from __future__ import annotations
 
 import json
+from itertools import pairwise
 
 import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
-from matplotlib.ticker import PercentFormatter
+from matplotlib.ticker import FuncFormatter, PercentFormatter
 from scipy.stats import wilcoxon
 
 from peresmeshnik.config import get_config
@@ -18,6 +19,7 @@ SNR_TITLES = {"clean": "чистый", "20": "20 дБ", "10": "10 дБ", "0": "0
 NOISE_TITLES = {"cafe": "кафе", "street": "улица", "music": "музыка"}
 INK, MUTED, GRID = "#191919", "#666666", "#e4e4e4"
 BOOTSTRAP_ROUNDS = 5000
+DECIMAL_COMMA = FuncFormatter(lambda value, _: f"{value:.2f}".replace(".", ",").replace("-", "−"))
 
 plt.rcParams.update(
     {
@@ -103,6 +105,29 @@ def denoise_effect(frame: pd.DataFrame, metric: str) -> pd.DataFrame:
     return result.sort_values(["engine", "snr"], ignore_index=True)
 
 
+def compare_durations(clean: pd.DataFrame) -> pd.DataFrame:
+    rows = []
+    for engine, group in clean.groupby("engine"):
+        pivot = group.pivot_table(index="speaker", columns="duration_s", values="similarity")
+        for short, long in pairwise(sorted(pivot.columns)):
+            delta = pivot[long] - pivot[short]
+            rows.append((engine, short, long, delta.mean(), wilcoxon(delta).pvalue))
+    table = pd.DataFrame(rows, columns=["engine", "from_s", "to_s", "delta", "p_value"])
+    table["p_holm"] = holm(table["p_value"].to_numpy())
+    return table
+
+
+def compare_engines(clean: pd.DataFrame) -> pd.DataFrame:
+    rng = np.random.default_rng(42)
+    rows = []
+    for metric in ("similarity", "wer"):
+        pivot = clean.pivot_table(index="speaker", columns="engine", values=metric)
+        delta = (pivot["qwen3"] - pivot["xtts"]).to_numpy()
+        low, high = bootstrap_ci(delta, rng)
+        rows.append((metric, delta.mean(), low, high, int((delta > 0).sum()), wilcoxon(delta).pvalue))
+    return pd.DataFrame(rows, columns=["metric", "qwen3_minus_xtts", "low", "high", "speakers_higher", "p_value"])
+
+
 def holm(p_values: np.ndarray) -> np.ndarray:
     order = np.argsort(p_values)
     scaled = p_values[order] * np.arange(len(p_values), 0, -1)
@@ -130,15 +155,15 @@ def draw_lines(axis, table: pd.DataFrame, x: str, order: list, metric: str, colo
     )
 
 
-def threshold(axis, value: float, text: str) -> None:
+def threshold(axis, value: float, text: str, align: str = "right") -> None:
     axis.axhline(value, color=MUTED, lw=1.2, ls=":")
     axis.annotate(
         text,
-        (1, value),
+        (1 if align == "right" else 0.01, value),
         xycoords=("axes fraction", "data"),
         xytext=(0, 3),
         textcoords="offset points",
-        ha="right",
+        ha=align,
         color=MUTED,
         fontsize=9,
     )
@@ -159,9 +184,10 @@ def plot_duration(frame: pd.DataFrame) -> None:
         table = summarize(clean[clean.engine == engine], ["duration_s"], ["similarity", "wer"])
         for axis, metric in zip(axes, ("similarity", "wer"), strict=True):
             draw_lines(axis, table, "duration_s", durations, metric, ENGINE_COLORS[engine], ENGINE_TITLES[engine])
-    threshold(axes[0], config.evaluation.similarity_threshold, "порог ТЗ 0,75")
+    threshold(axes[0], config.evaluation.similarity_threshold, "порог ТЗ 0,75", align="left")
     threshold(axes[1], config.evaluation.wer_threshold, "порог ТЗ 10%")
     axes[0].set_ylabel("Сходство диктора")
+    axes[0].yaxis.set_major_formatter(DECIMAL_COMMA)
     axes[1].set_ylabel("WER")
     axes[1].yaxis.set_major_formatter(PercentFormatter(1, decimals=0))
     axes[1].set_ylim(bottom=0)
@@ -193,6 +219,8 @@ def plot_noise(frame: pd.DataFrame, metric: str, ylabel: str, name: str, target:
     if metric == "wer":
         axes[0, 0].yaxis.set_major_formatter(PercentFormatter(1, decimals=0))
         axes[0, 0].set_ylim(bottom=0)
+    else:
+        axes[0, 0].yaxis.set_major_formatter(DECIMAL_COMMA)
     save(figure, name)
 
 
@@ -218,7 +246,7 @@ def plot_heatmaps(frame: pd.DataFrame) -> None:
             axis.set_yticks(range(len(durations)), [f"{d} с" for d in durations])
             suffix = "с Demucs" if denoise else "без очистки"
             axis.set_title(f"{next(letters)}) {ENGINE_TITLES[engine]}, {suffix}", loc="left", fontsize=11)
-    figure.colorbar(image, ax=axes, label="Сходство диктора", pad=0.01)
+    figure.colorbar(image, ax=axes, label="Сходство диктора", pad=0.01, format=DECIMAL_COMMA)
     save(figure, "heatmaps")
 
 
@@ -227,7 +255,7 @@ def plot_denoise_effect(effect: pd.DataFrame) -> None:
     engines = [e for e in ENGINE_TITLES if e in set(effect.engine)]
     for index, engine in enumerate(engines):
         table = effect[effect.engine == engine].set_index("snr").loc[SNR_ORDER]
-        positions = np.arange(len(SNR_ORDER)) + (index - (len(engines) - 1) / 2) * 0.2
+        positions = np.arange(len(SNR_ORDER)) + (index - (len(engines) - 1) / 2) * 0.3
         errors = np.abs(table[["delta_low", "delta_high"]].to_numpy().T - table["delta"].to_numpy())
         axis.errorbar(
             positions,
@@ -242,19 +270,22 @@ def plot_denoise_effect(effect: pd.DataFrame) -> None:
         for x, y in zip(positions, table["delta_high"], strict=True):
             value = table["delta"].iloc[int(round(x))]
             axis.annotate(
-                f"{value:+.2f}".replace(".", ","),
+                f"{value:+.3f}".replace(".", ",").replace("-", "−"),
                 (x, y),
                 xytext=(0, 5),
                 textcoords="offset points",
                 ha="center",
-                fontsize=10,
+                fontsize=9.5,
+                bbox={"fc": "white", "ec": "none", "pad": 1},
             )
     axis.axhline(0, color=MUTED, lw=1)
-    threshold(axis, 0.05, "порог ТЗ +0,05")
+    threshold(axis, 0.05, "порог ТЗ +0,05", align="left")
+    axis.set_ylim(top=0.058)
+    axis.yaxis.set_major_formatter(DECIMAL_COMMA)
     axis.set_xticks(range(len(SNR_ORDER)), [SNR_TITLES[s] for s in SNR_ORDER])
     axis.set_xlabel("Отношение сигнал/шум образца")
     axis.set_ylabel("Прирост сходства от Demucs")
-    axis.legend(loc="upper left")
+    axis.legend(loc="lower right", bbox_to_anchor=(1, 1), ncols=2)
     save(figure, "denoise_effect")
 
 
@@ -288,6 +319,7 @@ def plot_enhancement(prepared: pd.DataFrame) -> pd.DataFrame:
         axis.set_title(f"{letter})", loc="left", fontsize=11)
     axes[0].set_ylabel("SI-SDR, дБ")
     axes[1].set_ylabel("Сходство образца с чистой записью")
+    axes[1].yaxis.set_major_formatter(DECIMAL_COMMA)
     axes[1].legend(fontsize=9, loc="lower left")
     save(figure, "enhancement")
     return table
@@ -308,6 +340,22 @@ def acceptance(frame: pd.DataFrame, effect: pd.DataFrame) -> pd.DataFrame:
     return pd.DataFrame(rows, columns=["engine", "criterion", "value", "threshold", "passed"])
 
 
+def summarize_speed() -> pd.DataFrame:
+    frame = JsonlStore(RUN_DIR / "speed.jsonl").frame()
+    return (
+        frame.groupby("engine")
+        .agg(
+            runs=("rtf", "size"),
+            duration_s=("duration_s", "mean"),
+            generation_time_s=("generation_time_s", "mean"),
+            rtf=("rtf", "mean"),
+            rtf_max=("rtf", "max"),
+            peak_vram_gb=("peak_vram_gb", "max"),
+        )
+        .reset_index()
+    )
+
+
 def main() -> None:
     TABLES_DIR.mkdir(parents=True, exist_ok=True)
     config = get_config()
@@ -323,11 +371,16 @@ def main() -> None:
     summarize(clean[clean.duration_s >= 5], ["engine", "language"], metrics).round(4).to_csv(
         TABLES_DIR / "by_language.csv", index=False
     )
+    compare_durations(clean).to_csv(TABLES_DIR / "duration_steps.csv", index=False)
+    if frame.engine.nunique() == 2:
+        compare_engines(clean[clean.duration_s >= 5]).to_csv(TABLES_DIR / "engine_comparison.csv", index=False)
     effect = denoise_effect(frame, "similarity")
     effect.to_csv(TABLES_DIR / "denoise_effect_similarity.csv", index=False)
     denoise_effect(frame, "wer").to_csv(TABLES_DIR / "denoise_effect_wer.csv", index=False)
     verdict = acceptance(frame, effect)
     verdict.round(4).to_csv(TABLES_DIR / "acceptance.csv", index=False)
+
+    summarize_speed().round(3).to_csv(TABLES_DIR / "speed.csv", index=False)
 
     plot_duration(frame)
     plot_noise(

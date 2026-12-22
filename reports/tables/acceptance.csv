@@ -1,0 +1,7 @@
+engine,criterion,value,threshold,passed
+xtts,similarity,0.6182,0.75,False
+xtts,wer,0.0238,0.1,True
+xtts,denoise_gain_snr10,0.0196,0.05,False
+qwen3,similarity,0.7561,0.75,True
+qwen3,wer,0.0273,0.1,True
+qwen3,denoise_gain_snr10,-0.0062,0.05,False
