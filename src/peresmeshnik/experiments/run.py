@@ -35,7 +35,7 @@ SPEED_TEXT = {
     "of a given speaker without studio recording or additional training.",
 }
 SPEED_REPEATS = 5
-BATCH_SIZE = 16
+BATCH_SIZE = 8
 
 
 def prepare() -> None:
@@ -108,6 +108,7 @@ def synthesize(engine_name: str) -> None:
                         "output_duration_s": audio.duration_s,
                     }
                 )
+        torch.cuda.empty_cache()
         print(f"{engine_name}: {len(store.keys)}/{len(prepared)}, {time.time() - started:.0f} с", flush=True)
 
 

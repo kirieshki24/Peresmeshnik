@@ -80,3 +80,5 @@ py -3.12 -m venv .venv
 | XTTS-v2 | веса модели | CPML, некоммерческая |
 
 Клонируйте голос только с согласия диктора.
+
+Образцы в `app/examples` собраны из Common Voice, LibriSpeech, DEMAND и композиции Vibe Ace.

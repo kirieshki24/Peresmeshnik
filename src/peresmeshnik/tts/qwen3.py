@@ -9,6 +9,8 @@ from peresmeshnik.errors import EngineUnavailableError
 from peresmeshnik.tts.base import TtsEngine, VoiceReference
 
 LANGUAGE_NAMES = {"ru": "Russian", "en": "English"}
+BASE_TOKENS = 60
+TOKENS_PER_CHAR = 2.5
 
 
 class Qwen3Engine(TtsEngine):
@@ -45,6 +47,11 @@ class Qwen3Engine(TtsEngine):
             ref_audio=[(reference.audio.samples, reference.audio.sample_rate) for reference in references],
             ref_text=[reference.text for reference in references],
             x_vector_only_mode=[not reference.text for reference in references],
-            max_new_tokens=self._options["max_new_tokens"],
+            max_new_tokens=self._token_limit(texts),
         )
         return [(wav, sample_rate) for wav in wavs]
+
+    # Один кадр длится 80 мс, запас примерно трёхкратный: модель иногда не ставит конец фразы
+    def _token_limit(self, texts: list[str]) -> int:
+        expected = BASE_TOKENS + TOKENS_PER_CHAR * max(map(len, texts))
+        return min(round(expected), self._options["max_new_tokens"])
